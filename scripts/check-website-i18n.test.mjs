@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 function fixture(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'opengym-website-i18n-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  for (const file of ['scripts/check-website-i18n.mjs', ...['index.html', 'docs.html', 'about.html', 'api.html', 'it/index.html', 'it/docs.html', 'it/about.html', 'sitemap.xml'].map(file => 'website/' + file)]) {
+  for (const file of ['scripts/check-website-i18n.mjs', ...['index.html', 'docs.html', 'about.html', 'api.html', 'it/index.html', 'it/docs.html', 'it/about.html', 'fr/index.html', 'fr/docs.html', 'fr/about.html', 'sitemap.xml'].map(file => 'website/' + file)]) {
     mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
     cpSync(path.join(root, file), path.join(dir, file))
   }
@@ -41,4 +41,12 @@ test('rejects partial destinations on Italian pages even when metadata is intact
   const result = f.run()
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /navigation missing \/it\/docs.html/)
+})
+
+test('rejects an English page without its French navigation anchor', t => {
+  const f = fixture(t)
+  f.edit('website/about.html', html => html.replace(/<a\b[^>]*href="https:\/\/opengym.ch\/fr\/about.html"[^>]*>[\s\S]*?<\/a>/g, ''))
+  const result = f.run()
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /no French navigation anchor/)
 })
