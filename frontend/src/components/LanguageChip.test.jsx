@@ -54,3 +54,13 @@ describe('Language on the first screen', () => {
     expect(languageOptions().map(o => o.value)).toContain('pt-BR')
   })
 })
+
+describe('A build locked to one language (VITE_FORCE_LANG)', () => {
+  it('offers every language when none is forced', () => {
+    expect(languageOptions(null).map(o => o.value)).toContain('fr')
+    expect(languageOptions(null).length).toBeGreaterThan(20)
+  })
+  it('offers only the forced language', () => {
+    expect(languageOptions('fr').map(o => o.value)).toEqual(['fr'])
+  })
+})

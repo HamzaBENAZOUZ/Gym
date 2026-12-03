@@ -1,0 +1,58 @@
+# A phone build locked to French (VITE_FORCE_LANG=fr, lib/default-lang.js FORCED_LANG): the app is
+# always in French, whatever the phone's language, and Settings → Language offers only Français.
+#
+# A debug build, like the APKs test.yml keeps for trying on a phone: its own package
+# (ch.duartesantos.opengym.test), so it installs beside the official app, signed with the debug
+# key, with the repository's 180 px animations only (the licence allows nothing larger in CI).
+# Download it from the run's "Artifacts" section.
+name: APK (français)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [apk-force-french]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: frontend
+      - name: Phone bundle in French + cap sync
+        run: npm run build:mobile
+        working-directory: frontend
+        env:
+          VITE_FORCE_LANG: fr
+          # Updates come from this repository's releases, not the official app's (lib/update.js).
+          VITE_UPDATE_REPO: ${{ github.repository }}
+      - name: APK
+        working-directory: frontend/android
+        run: ./gradlew --no-daemon assembleSideloadDebug
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp frontend/android/app/build/outputs/apk/sideload/debug/*.apk out/openGym-fr-debug.apk
+          echo "### APK (français): $(numfmt --to=iec "$(stat -c %s out/openGym-fr-debug.apk)")" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: openGym-fr-apk
+          path: out/openGym-fr-debug.apk
+          retention-days: 30
+          if-no-files-found: error
