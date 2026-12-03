@@ -32,6 +32,11 @@ export function matchLocale(tag) {
   return KEYS.includes(base) ? base : null
 }
 
+// A build can be locked to one language: VITE_FORCE_LANG=fr npm run build:mobile gives an app that
+// is always in French, whatever the phone, the instance or the profile says. The language pickers
+// then offer only that one (components/LanguageChip.jsx languageOptions).
+export const FORCED_LANG = matchLocale(import.meta.env.VITE_FORCE_LANG)
+
 /** The language a copy that never chose one should be in, or null for a copy that chose. */
 export function autoLang(S, config, navLangs = []) {
   if (!S || S.langAuto !== true) return null
@@ -68,7 +73,8 @@ export function langPick() {
  * picked one, what autoLang says. Before the config is in, the default this device last saw
  * stands in for it; with none seen yet the copy's stored language is used unchanged.
  */
-export function effectiveLang(S, config, navLangs = browserLangs()) {
+export function effectiveLang(S, config, navLangs = browserLangs(), forced = FORCED_LANG) {
+  if (forced) return forced
   const own = (S && typeof S.lang === 'string' && S.lang) || 'en'
   if (!S || S.langAuto !== true) return own
   const pick = langPick()

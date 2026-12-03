@@ -1,7 +1,7 @@
 // #303: an instance-wide default language, and the browser's, apply only to a copy nobody has
 // picked a language for — never to an existing profile, whose `lang: 'en'` may be a choice.
 import { describe, expect, it } from 'vitest'
-import { matchLocale, autoLang } from './default-lang.js'
+import { matchLocale, autoLang, effectiveLang } from './default-lang.js'
 
 describe('matchLocale', () => {
   it('matches the full tag first, in any case or separator', () => {
@@ -45,5 +45,16 @@ describe('autoLang', () => {
     expect(autoLang(fresh, {}, ['nl-NL'])).toBe('en')
     expect(autoLang(fresh, { default_lang: 'xx' }, ['fr-FR'])).toBe('fr')
     expect(autoLang(fresh, {}, ['ja-JP', 'en-US'])).toBe('ja')
+  })
+})
+
+describe('a build locked to one language (VITE_FORCE_LANG)', () => {
+  it('wins over the profile, the instance default and the browser', () => {
+    expect(effectiveLang({ lang: 'de', langAuto: false }, null, ['en-US'], 'fr')).toBe('fr')
+    expect(effectiveLang({ lang: 'en', langAuto: true }, { default_lang: 'it' }, ['es'], 'fr')).toBe('fr')
+    expect(effectiveLang(null, null, [], 'fr')).toBe('fr')
+  })
+  it('changes nothing when no language is forced', () => {
+    expect(effectiveLang({ lang: 'de', langAuto: false }, null, ['en-US'], null)).toBe('de')
   })
 })

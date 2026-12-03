@@ -5,11 +5,12 @@
 // language of an account that signs in afterwards.
 import { useStore } from '../store/useStore.js'
 import { t, LANGS, INSTR_LANGS, getLang, setLang, baseLang, useLang } from '../lib/i18n.js'
-import { rememberLangPick } from '../lib/default-lang.js'
+import { rememberLangPick, FORCED_LANG } from '../lib/default-lang.js'
 import { openSelectSheet, Button } from './ui.jsx'
 
-/** Settings → Language's choices: every pack by its own name, and a note where instructions stay English. */
-export const languageOptions = () => Object.entries(LANGS).map(([k, name]) => ({
+/** Settings → Language's choices: every pack by its own name, and a note where instructions stay English.
+ *  A build locked to one language (VITE_FORCE_LANG) offers only that one. */
+export const languageOptions = (forced = FORCED_LANG) => Object.entries(LANGS).filter(([k]) => !forced || k === forced).map(([k, name]) => ({
   value: k, label: name,
   subtitle: INSTR_LANGS.includes(k) ? null : t("Exercise instructions aren't translated into this language yet, so they stay in English."),
 }))
@@ -18,6 +19,7 @@ export default function LanguageChip() {
   useLang()
   const S = useStore(s => s.S)
   const cur = getLang()
+  if (FORCED_LANG) return null
   const pick = v => {
     rememberLangPick(v)
     setLang(v, S?.enParens?.[baseLang(v)] ?? true, S?.enOnly?.[baseLang(v)] === true)
