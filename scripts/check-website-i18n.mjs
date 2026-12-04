@@ -14,7 +14,14 @@ const routes = [
   { file: 'website/it/index.html', url: '/it/', lang: 'it', translated: true },
   { file: 'website/it/docs.html', url: '/it/docs.html', lang: 'it', translated: true },
   { file: 'website/it/about.html', url: '/it/about.html', lang: 'it', translated: true },
+  { file: 'website/fr/index.html', url: '/fr/', lang: 'fr', translated: true },
+  { file: 'website/fr/docs.html', url: '/fr/docs.html', lang: 'fr', translated: true },
+  { file: 'website/fr/about.html', url: '/fr/about.html', lang: 'fr', translated: true },
 ]
+const locales = ['it', 'fr']
+// '/it/docs.html' -> '/docs.html', '/fr/' -> '/'
+const baseUrl = route => route.lang === 'en' ? route.url : route.url.replace(new RegExp(`^/${route.lang}`), '') || '/'
+const localUrl = (base, lang) => `/${lang}${base}`
 const read = file => fs.readFileSync(path.join(root, file), 'utf8')
 const tag = (html, pattern, label, file) => {
   const match = html.match(pattern)
@@ -38,11 +45,12 @@ for (const route of routes) {
   if (route.translated) {
     const alternates = [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"\s*\/?\s*>/g)]
       .map(([, lang, href]) => [lang, href])
-    for (const [lang, href] of [['en', origin + (route.lang === 'it' ? route.url.replace(/^\/it/, '') || '/' : route.url)], ['it', origin + (route.lang === 'it' ? route.url : `/it${route.url === '/' ? '/' : route.url}`)], ['x-default', origin + (route.lang === 'it' ? route.url.replace(/^\/it/, '') || '/' : route.url)]]) {
+    const base = baseUrl(route)
+    for (const [lang, href] of [['en', origin + base], ['x-default', origin + base], ...locales.map(l => [l, origin + localUrl(base, l)])]) {
       assert.ok(alternates.some(item => item[0] === lang && item[1] === href), `${route.file}: missing ${lang} alternate ${href}`)
     }
   } else {
-    assert.ok(!/hreflang="it"/.test(html), `${route.file}: API must not claim an Italian translation`)
+    for (const l of locales) assert.ok(!new RegExp(`hreflang="${l}"`).test(html), `${route.file}: API must not claim a ${l} translation`)
   }
 }
 const italianDocs = read('website/it/docs.html')
@@ -54,24 +62,40 @@ const hasAnchor = (html, destination) => [...html.matchAll(/<a\b[^>]*>/gi)].some
   const href = /\shref\s*=\s*(["'])(.*?)\1/i.exec(anchor)?.[2]
   return href === destination || href === origin + destination
 })
+const languageNames = { it: 'Italian', fr: 'French' }
 for (const route of routes.filter(route => route.lang === 'en')) {
-  const destination = route.translated ? `/it${route.url === '/' ? '/' : route.url}` : '/it/'
-  assert.ok(hasAnchor(read(route.file), destination), `${route.file}: no Italian navigation anchor to ${destination}`)
-}
-for (const file of ['website/it/index.html', 'website/it/docs.html', 'website/it/about.html']) {
-  for (const href of ['/it/', '/it/docs.html', '/it/about.html', '/api.html']) {
-    assert.ok(hasAnchor(read(file), href), `${file}: navigation missing ${href}`)
+  for (const l of locales) {
+    const destination = route.translated ? localUrl(route.url, l) : `/${l}/`
+    assert.ok(hasAnchor(read(route.file), destination), `${route.file}: no ${languageNames[l]} navigation anchor to ${destination}`)
   }
 }
-const localeFallbacks = [
-  ['website/it/index.html', '/'],
-  ['website/it/docs.html', '/docs.html'],
-  ['website/it/about.html', '/about.html'],
-]
+for (const l of locales) {
+  for (const file of ['index.html', 'docs.html', 'about.html'].map(f => `website/${l}/${f}`)) {
+    for (const href of [`/${l}/`, `/${l}/docs.html`, `/${l}/about.html`, '/api.html']) {
+      assert.ok(hasAnchor(read(file), href), `${file}: navigation missing ${href}`)
+    }
+  }
+}
+// Every translated page links the other translations of the same page.
+for (const route of routes.filter(route => route.lang !== 'en' && route.translated)) {
+  for (const l of locales.filter(l => l !== route.lang)) {
+    const destination = localUrl(baseUrl(route), l)
+    assert.ok(hasAnchor(read(route.file), destination), `${route.file}: no ${languageNames[l]} navigation anchor to ${destination}`)
+  }
+}
+const localeFallbacks = locales.flatMap(l => [
+  [`website/${l}/index.html`, '/'],
+  [`website/${l}/docs.html`, '/docs.html'],
+  [`website/${l}/about.html`, '/about.html'],
+])
 for (const [file, href] of localeFallbacks) {
   assert.match(read(file), new RegExp(`<a(?=[^>]*href=\"${href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\")(?=[^>]*lang=\"en\")[^>]*>`), `${file}: missing English fallback ${href}`)
 }
-assert.match(read('website/it/docs.html'), /<a(?=[^>]*href=\"\/api\.html\")(?=[^>]*lang=\"en\")[^>]*>/)
+for (const l of locales) assert.match(read(`website/${l}/docs.html`), /<a(?=[^>]*href=\"\/api\.html\")(?=[^>]*lang=\"en\")[^>]*>/)
+const frenchDocs = read('website/fr/docs.html')
+assert.match(frenchDocs, /Documentation pas encore traduite/)
+assert.match(frenchDocs, /API.*seulement en anglais/)
+assert.match(frenchDocs, /href="\/docs\.html" lang="en"/)
 const sitemap = read('website/sitemap.xml')
 for (const route of routes) assert.ok(sitemap.includes(`<loc>${origin}${route.url}</loc>`), `sitemap missing ${route.url}`)
 console.log(`Website i18n check passed for ${routes.length} public routes and locale metadata.`)

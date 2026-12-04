@@ -1,20 +1,26 @@
-# Publishes the browser-only demo to GitHub Pages: https://duartesantos8.github.io/openGym/
+# Publishes the openGym website to this fork's GitHub Pages: https://<user>.github.io/<repo>/
 #
-# Dormant from 2026-08-19 to 2026-09-10 while the GitHub account was suspended; live again since.
-# The same build (same command, Vite's base is './') is also served from the project's own site at
-# https://opengym.ch/demo/, so the demo has two addresses with identical content.
+# The same pieces as cloudflare/build.sh (website/ + img/ + icons + the demo under demo/ + the
+# community routines under routines/), then scripts/pages/rebase-site.mjs moves every site link
+# under /<repo>/ and makes French the landing language (index.html → fr/, English at en.html).
 #
-# Pages serves static files only, so this build has no backend — VITE_DEMO=1 makes the app
-# boot straight into guest mode with a seeded example history (see frontend/src/lib/demo.js).
-# The exercise stills and animations (180 px) come from catalogue/media and are staged next to
-# the build by scripts/catalogue/stage-media.mjs, so the demo serves them from its own origin.
-name: Deploy demo to GitHub Pages
+# The demo is the browser-only build (VITE_DEMO=1, Vite's base './'): no backend, guest mode with
+# example history (frontend/src/lib/demo.js). The exercise stills and animations (180 px) come
+# from catalogue/media, staged by scripts/catalogue/stage-media.mjs; nothing larger may be served.
+#
+# Settings → Pages → Source must be "GitHub Actions".
+name: Deploy the website to GitHub Pages
 
 on:
   push:
     branches: [main]
     paths:
       - 'frontend/**'
+      - 'website/**'
+      - 'assets/**'
+      - 'routines/**'
+      - 'scripts/pages/**'
+      - 'scripts/routines/**'
       - 'catalogue/**'
       - 'scripts/catalogue/**'
       - '.github/workflows/pages.yml'
@@ -42,16 +48,33 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
         working-directory: frontend
-      - run: npm run build
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Website
+        run: |
+          mkdir -p site
+          cp -r website/. site/
+          rm -f site/README.md site/build-images.sh
+          cp frontend/public/icon-180.png frontend/public/icon-512.png site/
+      - name: Screenshots (img/)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          bash website/build-images.sh site/img
+      - name: Demo under demo/
+        run: npm run build
         working-directory: frontend
         env:
           VITE_DEMO: '1'
       # The 180 px stills and animations from catalogue/media, served next to the demo
-      - run: node scripts/catalogue/stage-media.mjs frontend/dist
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - run: node scripts/catalogue/stage-media.mjs frontend/dist && mv frontend/dist site/demo
+      - name: Routines under routines/
+        run: node scripts/routines/build.mjs --out site/routines --base "${{ steps.pages.outputs.base_path }}/routines/" --origin "${{ steps.pages.outputs.origin }}"
+      - name: Links under the Pages path, French first
+        run: node scripts/pages/rebase-site.mjs site "${{ steps.pages.outputs.base_path }}/"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: frontend/dist
+          path: site
 
   deploy:
     needs: build

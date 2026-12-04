@@ -23,7 +23,7 @@ export function parseArgs(argv) {
     else throw new Error(`unknown option ${a}`)
   }
   if (!o.out) throw new Error('--out <dir> is required')
-  if (!/^\/([a-z0-9-]+\/)*$/.test(o.base)) throw new Error('--base is a path like /routines/')
+  if (!/^\/([A-Za-z0-9-]+\/)*$/.test(o.base)) throw new Error('--base is a path like /routines/')
   o.api ||= o.base + 'api/'
   return o
 }
